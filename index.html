@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>NavMap — Smart Campus Interactive Map</title>
+  <!-- Typography: Poppins for a premium, modern feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- GSAP for smooth animations -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <style>
+    /* ============================================
+       CSS — Smart Campus Map
+       Glassmorphism • Premium SaaS Vibe • Mobile-first
+       ============================================ */
+
+    :root {
+      /* Brand color palette */
+      --primary-accent: #2E363F;       /* Deep Charcoal — primary text & accent */
+      --secondary-muted: #7D5C8D;     /* Muted Purple */
+      --lab-color: #f38744;           /* Vibrant Red/Orange */
+      --washroom-color: #2e87ec;      /* Clean Blue */
+      --office-color:rgb(102, 76, 116);        /* Muted Purple */
+      --canteen-color: #06D6A0;       /* Warm Amber */
+      --dustbin-color:rgb(47, 220, 76);       /* Emerald Green */
+
+      /* Glassmorphism — frosted glass on white */
+      --glass-bg: rgba(255, 255, 255, 0.7);
+      --glass-border: rgba(46, 54, 63, 0.08);
+      --glass-shadow: 0 4px 24px rgba(46, 54, 63, 0.08);
+      --blur: 12px;
+
+      /* Typography — high contrast on white */
+      --text-primary: #2E363F;
+      --text-secondary: #5a6570;
+      --dim-opacity: 0.25;
+      --glow-opacity: 1;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #FFFFFF;
+      min-height: 100dvh;
+      min-height: 100vh;
+      overflow: hidden;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* --- App Shell --- */
+    .app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    /* --- Search Bar (top) --- */
+    .search-bar {
+      position: relative;
+      z-index: 100;
+      padding: 12px 16px;
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+
+    .search-input-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-radius: 16px;
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+    }
+
+    .search-input-wrapper svg {
+      flex-shrink: 0;
+      opacity: 0.5;
+      stroke: var(--text-primary);
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      outline: none;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    /* --- Map Container --- */
+    .map-wrapper {
+      flex: 1;
+      position: relative;
+      min-height: 0;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .map-container {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .map-svg-wrapper {
+      position: relative;
+      transform-origin: center center;
+      will-change: transform;
+      transition: transform 0.3s ease-out;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(46, 54, 63, 0.06);
+      border: 1px solid rgba(46, 54, 63, 0.08);
+    }
+
+    .map-svg-wrapper.zoomed {
+      transition: none;
+    }
+
+    /* Dummy SVG — swap in your real map later */
+    .campus-svg {
+      display: block;
+      max-width: 95vw;
+      max-height: 60vh;
+      width: auto;
+      height: auto;
+      border-radius: 12px;
+    }
+
+    /* Room elements — base styles for interactive areas */
+    .campus-svg .room {
+      cursor: pointer;
+      transition: fill 0.3s ease, filter 0.3s ease, opacity 0.3s ease;
+    }
+
+    .campus-svg .room:hover {
+      filter: brightness(1.1);
+    }
+
+    .campus-svg .room.dimmed {
+      opacity: var(--dim-opacity);
+      pointer-events: none;
+    }
+
+    .campus-svg .room.highlighted {
+      filter: drop-shadow(0 0 12px currentColor);
+      animation: pulse-glow 1.5s ease-in-out infinite;
+    }
+
+    /* Search result highlight */
+    .campus-svg .room.search-highlight {
+      filter: drop-shadow(0 0 14px rgba(46, 54, 63, 0.4)) brightness(1.1);
+    }
+
+    @keyframes pulse-glow {
+      0%, 100% { filter: drop-shadow(0 0 8px currentColor); }
+      50%      { filter: drop-shadow(0 0 18px currentColor); }
+    }
+
+    /* Category accent colors (set via CSS variable) */
+    .campus-svg .lab        { fill: var(--lab-color); color: var(--lab-color); }
+    .campus-svg .washroom  { fill: var(--washroom-color); color: var(--washroom-color); }
+    .campus-svg .office    { fill: var(--office-color); color: var(--office-color); }
+    .campus-svg .canteen   { fill: var(--canteen-color); color: var(--canteen-color); }
+    .campus-svg .dustbin   { fill: var(--dustbin-color); color: var(--dustbin-color); }
+
+    /* --- Category Filter Pills (bottom dock) --- */
+    .filter-dock {
+      position: relative;
+      z-index: 100;
+      padding: 16px;
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .filter-dock-inner {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      padding: 12px 16px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-radius: 24px;
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+    }
+
+    .filter-pill {
+      padding: 10px 18px;
+      border-radius: 20px;
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      color: #fff;
+    }
+
+    .filter-pill:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    }
+
+    .filter-pill.active {
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .filter-pill[data-category="lab"]      { background: var(--lab-color); color: #fff; }
+    .filter-pill[data-category="washroom"] { background: var(--washroom-color); color: #fff; }
+    .filter-pill[data-category="office"]   { background: var(--office-color); color: #fff; }
+    .filter-pill[data-category="canteen"]  { background: var(--canteen-color); color: #fff; }
+    .filter-pill[data-category="dustbin"]  { background: var(--dustbin-color); color: #fff; }
+    .filter-pill[data-category="all"]      { background: var(--primary-accent); color: #fff; }
+
+    /* --- Info Card (slides up from bottom) --- */
+    .info-card {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: calc(100px + env(safe-area-inset-bottom));
+      z-index: 200;
+      padding: 20px 24px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-radius: 20px;
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 -4px 24px rgba(46, 54, 63, 0.1);
+      transform: translateY(120%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+    }
+
+    .info-card.visible {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .info-card h3 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .info-card .info-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-top: 6px;
+    }
+
+    .info-card .info-row strong {
+      color: var(--text-primary);
+      min-width: 60px;
+    }
+
+    .info-card .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .info-card .status.open {
+      background: rgba(6, 214, 160, 0.25);
+      color: #047857;
+    }
+
+    .info-card .status.closed {
+      background: rgba(230, 57, 70, 0.2);
+      color: #b91c1c;
+    }
+
+    /* --- Mobile portrait optimizations --- */
+    @media (max-width: 480px) {
+      .search-input-wrapper { padding: 10px 14px; }
+      .filter-dock-inner { padding: 10px 12px; }
+      .filter-pill { padding: 8px 14px; font-size: 0.8125rem; }
+      .campus-svg { max-height: 55vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Search Bar -->
+    <header class="search-bar">
+      <div class="search-input-wrapper">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        <input type="text" class="search-input" placeholder="Search rooms (e.g. lab-1, washroom-b)" autocomplete="off">
+      </div>
+    </header>
+
+    <!-- Map Area -->
+    <main class="map-wrapper">
+      <div class="map-container">
+        <div class="map-svg-wrapper" id="mapWrapper">
+          <!-- Dummy SVG — Replace with your real campus map -->
+          <svg class="campus-svg" id="campusSvg" viewBox="0 0 400 320" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="1" dy="1" stdDeviation="2" flood-opacity="0.2"/>
+              </filter>
+            </defs>
+            <!-- Building outline -->
+            <rect x="20" y="20" width="360" height="280" fill="#F8FAFC" stroke="rgba(46,54,63,0.12)" stroke-width="2" rx="8" filter="url(#shadow)"/>
+            <!-- Corridors -->
+            <rect x="20" y="110" width="360" height="20" fill="rgba(46,54,63,0.06)" rx="4"/>
+            <rect x="20" y="210" width="360" height="20" fill="rgba(46,54,63,0.06)" rx="4"/>
+            <rect x="195" y="20" width="20" height="280" fill="rgba(46,54,63,0.06)" rx="4"/>
+            <!-- Labs -->
+            <rect class="room lab" id="lab-1" data-name="Computer Lab 1" data-floor="Ground" data-status="open" x="40" y="40" width="70" height="55" rx="6"/>
+            <rect class="room lab" id="lab-2" data-name="Electronics Lab" data-floor="Ground" data-status="open" x="120" y="40" width="70" height="55" rx="6"/>
+            <rect class="room lab" id="lab-3" data-name="Physics Lab" data-floor="First" data-status="closed" x="230" y="40" width="70" height="55" rx="6"/>
+            <!-- Washrooms -->
+            <rect class="room washroom" id="washroom-a" data-name="Washroom A" data-floor="Ground" data-status="open" x="310" y="40" width="55" height="55" rx="6"/>
+            <rect class="room washroom" id="washroom-b" data-name="Washroom B" data-floor="First" data-status="open" x="310" y="140" width="55" height="55" rx="6"/>
+            <!-- Offices -->
+            <rect class="room office" id="office-1" data-name="Admin Office" data-floor="Ground" data-status="open" x="40" y="140" width="70" height="55" rx="6"/>
+            <rect class="room office" id="office-2" data-name="Faculty Room" data-floor="First" data-status="open" x="120" y="140" width="70" height="55" rx="6"/>
+            <!-- Canteens -->
+            <rect class="room canteen" id="canteen-main" data-name="Main Canteen" data-floor="Ground" data-status="open" x="40" y="240" width="150" height="55" rx="6"/>
+            <!-- Dustbins -->
+            <rect class="room dustbin" id="dustbin-1" data-name="Dustbin Point 1" data-floor="Ground" data-status="open" x="230" y="240" width="40" height="55" rx="6"/>
+            <rect class="room dustbin" id="dustbin-2" data-name="Dustbin Point 2" data-floor="First" data-status="open" x="280" y="240" width="40" height="55" rx="6"/>
+            <!-- Labels (optional, for clarity) -->
+            <text x="75" y="72" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">Lab 1</text>
+            <text x="155" y="72" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">Lab 2</text>
+            <text x="265" y="72" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">Lab 3</text>
+            <text x="337" y="72" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">W-A</text>
+            <text x="337" y="172" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">W-B</text>
+            <text x="75" y="172" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">Admin</text>
+            <text x="155" y="172" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">Faculty</text>
+            <text x="115" y="272" font-size="8" fill="#2E363F" text-anchor="middle" font-family="Poppins">Canteen</text>
+          </svg>
+        </div>
+      </div>
+    </main>
+
+    <!-- Info Card (hidden by default) -->
+    <div class="info-card" id="infoCard">
+      <h3 id="infoName">—</h3>
+      <div class="info-row"><strong>Floor:</strong> <span id="infoFloor">—</span></div>
+      <div class="info-row"><strong>Status:</strong> <span id="infoStatus" class="status open">—</span></div>
+    </div>
+
+    <!-- Category Filter Pills -->
+    <nav class="filter-dock">
+      <div class="filter-dock-inner">
+        <button class="filter-pill active" data-category="all">All</button>
+        <button class="filter-pill" data-category="lab">Labs</button>
+        <button class="filter-pill" data-category="washroom">Washrooms</button>
+        <button class="filter-pill" data-category="office">Offices</button>
+        <button class="filter-pill" data-category="canteen">Canteen</button>
+        <button class="filter-pill" data-category="dustbin">Dustbins</button>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    /* ============================================
+       JS — Smart Campus Map Logic
+       GSAP zoom/pan • Category filters • Search • Info card
+       ============================================ */
+
+    (function () {
+      'use strict';
+
+      const mapWrapper = document.getElementById('mapWrapper');
+      const campusSvg = document.getElementById('campusSvg');
+      const infoCard = document.getElementById('infoCard');
+      const searchInput = document.querySelector('.search-input');
+      const rooms = document.querySelectorAll('.campus-svg .room');
+      const filterPills = document.querySelectorAll('.filter-pill');
+
+      let activeCategory = 'all';
+
+      // ----- Category Filtering -----
+      function applyCategoryFilter(category) {
+        activeCategory = category;
+        filterPills.forEach(p => p.classList.toggle('active', p.dataset.category === category));
+
+        rooms.forEach(room => {
+          const roomCategory = room.classList.contains('lab') ? 'lab' :
+            room.classList.contains('washroom') ? 'washroom' :
+            room.classList.contains('office') ? 'office' :
+            room.classList.contains('canteen') ? 'canteen' :
+            room.classList.contains('dustbin') ? 'dustbin' : null;
+
+          room.classList.remove('dimmed', 'highlighted');
+          if (category === 'all') return;
+
+          if (roomCategory === category) {
+            room.classList.add('highlighted');
+          } else {
+            room.classList.add('dimmed');
+          }
+        });
+      }
+
+      filterPills.forEach(pill => {
+        pill.addEventListener('click', () => applyCategoryFilter(pill.dataset.category));
+      });
+
+      // ----- Smart Zoom & Info Card (on room tap) -----
+      function showInfoForRoom(room) {
+        const name = room.dataset.name || room.id || 'Unknown';
+        const floor = room.dataset.floor || '—';
+        const status = room.dataset.status || 'open';
+
+        document.getElementById('infoName').textContent = name;
+        document.getElementById('infoFloor').textContent = floor;
+        const statusEl = document.getElementById('infoStatus');
+        statusEl.textContent = status === 'open' ? 'Open' : 'Closed';
+        statusEl.className = 'status ' + (status === 'open' ? 'open' : 'closed');
+
+        infoCard.classList.add('visible');
+
+        // GSAP: zoom and center on the tapped room
+        const container = document.querySelector('.map-container');
+        const containerRect = container.getBoundingClientRect();
+        const roomRect = room.getBoundingClientRect();
+
+        const roomCenterX = roomRect.left + roomRect.width / 2;
+        const roomCenterY = roomRect.top + roomRect.height / 2;
+        const viewportCenterX = containerRect.left + containerRect.width / 2;
+        const viewportCenterY = containerRect.top + containerRect.height / 2;
+
+        const targetScale = 2.2;
+        const targetX = viewportCenterX - roomCenterX;
+        const targetY = viewportCenterY - roomCenterY;
+
+        mapWrapper.classList.add('zoomed');
+        gsap.to(mapWrapper, {
+          duration: 0.6,
+          ease: 'power3.out',
+          x: targetX,
+          y: targetY,
+          scale: targetScale,
+          transformOrigin: 'center center',
+          onComplete: () => mapWrapper.classList.remove('zoomed')
+        });
+      }
+
+      function hideInfoCard() {
+        infoCard.classList.remove('visible');
+        gsap.to(mapWrapper, {
+          duration: 0.5,
+          ease: 'power2.inOut',
+          x: 0,
+          y: 0,
+          scale: 1
+        });
+      }
+
+      rooms.forEach(room => {
+        room.addEventListener('click', (e) => {
+          e.stopPropagation();
+          showInfoForRoom(room);
+        });
+      });
+
+      // Close info on tap outside (map background or non-room elements)
+      document.querySelector('.map-container').addEventListener('click', (e) => {
+        if (!e.target.closest('.room') && !e.target.closest('.info-card')) hideInfoCard();
+      });
+
+      // ----- Search: filter and highlight by room ID -----
+      function filterBySearch(query) {
+        const q = (query || '').trim().toLowerCase();
+        rooms.forEach(room => {
+          const id = (room.id || '').toLowerCase();
+          const name = (room.dataset.name || '').toLowerCase();
+          const match = !q || id.includes(q) || name.includes(q);
+
+          room.style.opacity = match ? '' : '0.2';
+          room.style.pointerEvents = match ? '' : 'none';
+          if (match) room.classList.add('search-highlight');
+          else room.classList.remove('search-highlight');
+        });
+
+        // Remove search highlight when empty
+        if (!q) rooms.forEach(r => r.classList.remove('search-highlight'));
+      }
+
+      searchInput.addEventListener('input', () => filterBySearch(searchInput.value));
+      searchInput.addEventListener('focus', () => filterBySearch(searchInput.value));
+
+      // ----- Initialize GSAP transform on wrapper -----
+      gsap.set(mapWrapper, { x: 0, y: 0, scale: 1 });
+      applyCategoryFilter('all');
+    })();
+  </script>
+</body>
+</html>
